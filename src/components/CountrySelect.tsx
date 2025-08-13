@@ -1,71 +1,34 @@
-import React, { useEffect, useState } from "react";
-import axios from "axios";
 import type { Country } from "../types";
+import clsx from "clsx";
 
-
-type Props = {
+// Omit 'value' and 'onChange' from the standard HTML attributes to avoid
+// conflicts with our simplified, developer-friendly props.
+type CountrySelectProps = Omit<
+  React.SelectHTMLAttributes<HTMLSelectElement>,
+  "value" | "onChange"
+> & {
+  countries: Country[];
   value: string;
-  onChange: (val: string) => void;
+  onChange: (value: string) => void;
 };
 
-export default function CountrySelect({ value, onChange }: Props) {
-  const [countries, setCountries] = useState<Country[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    setLoading(true);
-    axios
-      .get("https://restcountries.com/v3.1/all?fields=name,idd,cca2,flags")
-      .then((res) => {
-        if (!isMounted) return;
-        const mapped: Country[] = res.data
-          .map((c: any) => {
-            // idd.root + suffixes can produce calling codes (e.g. +1, +91)
-            const root = c.idd?.root ?? "";
-            const suffixes: string[] = c.idd?.suffixes ?? [];
-            const callingCode = suffixes.length ? `${root}${suffixes[0]}` : root || "";
-            return {
-              name: c.name?.common ?? "Unknown",
-              cca2: c.cca2 ?? "",
-              callingCode: callingCode || "",
-              flag: c.flags?.svg ?? undefined,
-            } as Country;
-          })
-          .sort((a: Country, b: Country) => a.name.localeCompare(b.name))
-          .filter((c: Country) => c.callingCode); // keep ones with codes
-        setCountries(mapped);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch countries", err);
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="p-2 border rounded bg-white dark:bg-gray-800">
-        Loading countries...
-      </div>
-    );
-  }
-
+export default function CountrySelect({
+  countries,
+  value,
+  onChange,
+  className,
+  ...rest
+}: CountrySelectProps) {
   return (
     <select
-      className="w-full p-2 border rounded bg-white dark:bg-gray-800"
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      className={clsx("p-2 border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600", className)}
+      {...rest}
     >
-      <option value="">Select country code</option>
-      {countries.map((c) => (
-        <option key={c.cca2} value={c.callingCode}>
-          {c.name} ({c.callingCode})
+      {countries.map((country) => (
+        <option key={country.code} value={country.dial_code}>
+          {country.flag && `${country.flag} `}{country.name} ({country.dial_code})
         </option>
       ))}
     </select>

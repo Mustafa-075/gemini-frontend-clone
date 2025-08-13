@@ -3,7 +3,7 @@ import React from "react";
 import useDebouncedValue from "../hooks/useDebouncedValue";
 import { useAuthStore } from "../store/useAuthStore";
 import { toast } from "react-toastify";
-import clsx from "clsx";
+
 
 type Props = {
   query: string;

@@ -1,14 +1,10 @@
-import React from "react";
 import { useAuthStore } from "./store/useAuthStore";
-import LoginPage from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import LoginPage from "./pages/Login";
 
 export default function App() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isLoggedIn = useAuthStore((s) => !!s.phoneNumber);
 
-  return (
-    <div className="min-h-screen">
-      {isAuthenticated ? <Dashboard /> : <LoginPage />}
-    </div>
-  );
+  // Render the appropriate page based on authentication state
+  return isLoggedIn ? <Dashboard /> : <LoginPage />;
 }

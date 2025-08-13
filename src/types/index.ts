@@ -5,3 +5,5 @@ export type Country = {
   dial_code: string;  // e.g., "+91"
   flag?: string;      // optional emoji or URL
 };
+
+

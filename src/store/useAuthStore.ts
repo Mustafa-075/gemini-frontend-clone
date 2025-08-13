@@ -5,155 +5,111 @@ export type ChatMessage = {
   id: string;
   sender: "user" | "ai";
   text?: string;
-  image?: string; // base64 or data URL
+  image?: string;
   timestamp: number;
 };
 
 export type Chatroom = {
   id: string;
   title: string;
-  messages: ChatMessage[];
   createdAt: number;
+  messages: ChatMessage[];
 };
 
-type AuthState = {
+type State = {
   isAuthenticated: boolean;
   phoneNumber: string;
   chatrooms: Chatroom[];
   currentChatId: string | null;
+
+  login: (phone: string) => void;
+  logout: () => void;
   createChatroom: (title: string) => string;
   deleteChatroom: (id: string) => void;
   selectChat: (id: string | null) => void;
-  addMessage: (chatroomId: string, message: ChatMessage) => void;
-  appendOlderMessages: (chatroomId: string, older: ChatMessage[]) => void;
-  logout: () => void;
+  addMessage: (chatId: string, msg: ChatMessage) => void;
+  prependOlderMessages: (chatId: string, older: ChatMessage[]) => void;
 };
 
-const STORAGE_KEY = "gemini_app_v1";
+const STORAGE = "gemini_v1";
 
-const load = (): Partial<AuthState> => {
+const loaded = (() => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return {
-      isAuthenticated: !!parsed.isAuthenticated,
-      phoneNumber: parsed.phoneNumber ?? "",
-      chatrooms: parsed.chatrooms ?? [],
-      currentChatId: parsed.currentChatId ?? null,
-    };
+    const raw = localStorage.getItem(STORAGE);
+    if (!raw) return null;
+    return JSON.parse(raw);
   } catch {
-    return {};
+    return null;
   }
-};
+})();
 
-export const useAuthStore = create<AuthState>((set, get) => {
-  const init = load();
+export const useAuthStore = create<State>((set, get) => {
+  const initialChats: Chatroom[] = loaded?.chatrooms ?? [
+    {
+      id: "welcome",
+      title: "General",
+      createdAt: Date.now(),
+      messages: [
+        { id: "m1", sender: "ai", text: "Welcome to Gemini clone!", timestamp: Date.now() - 60000 }
+      ]
+    }
+  ];
 
   const persist = () => {
     const s = get();
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        isAuthenticated: s.isAuthenticated,
-        phoneNumber: s.phoneNumber,
-        chatrooms: s.chatrooms,
-        currentChatId: s.currentChatId,
-      })
-    );
+    localStorage.setItem(STORAGE, JSON.stringify({
+      isAuthenticated: s.isAuthenticated,
+      phoneNumber: s.phoneNumber,
+      chatrooms: s.chatrooms,
+      currentChatId: s.currentChatId
+    }));
   };
 
-  const makeMessage = (sender: "user" | "ai", text?: string, image?: string) => ({
-    id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
-    sender,
-    text,
-    image,
-    timestamp: Date.now(),
-  });
-
-  // create some initial demo data if none
-  const initialRooms: Chatroom[] = init.chatrooms && init.chatrooms.length
-    ? init.chatrooms
-    : [
-        {
-          id: "demo-1",
-          title: "General",
-          createdAt: Date.now() - 1000 * 60 * 60 * 24,
-          messages: [
-            makeMessage("ai", "Hello! I'm Gemini. How can I help you today?"),
-          ],
-        },
-      ];
-
   return {
-    isAuthenticated: init.isAuthenticated ?? false,
-    phoneNumber: init.phoneNumber ?? "",
-    chatrooms: initialRooms,
-    currentChatId: init.currentChatId ?? (initialRooms[0]?.id ?? null),
+    isAuthenticated: loaded?.isAuthenticated ?? false,
+    phoneNumber: loaded?.phoneNumber ?? "",
+    chatrooms: initialChats,
+    currentChatId: loaded?.currentChatId ?? initialChats[0].id,
 
-    createChatroom: (title: string) =>
-      set(
-        (state) => {
-          const newRoom: Chatroom = {
-            id: Date.now().toString(),
-            title,
-            createdAt: Date.now(),
-            messages: [],
-          };
-          return { ...state, chatrooms: [newRoom, ...state.chatrooms] };
-        },
-        false,
-        "createChatroom"
-      ) && persist() && (get().chatrooms[0].id),
-
-    deleteChatroom: (id: string) =>
-      set(
-        (state) => {
-          const next = state.chatrooms.filter((c) => c.id !== id);
-          const current = state.currentChatId === id ? (next[0]?.id ?? null) : state.currentChatId;
-          return { ...state, chatrooms: next, currentChatId: current };
-        },
-        false,
-        "deleteChatroom"
-      ) && persist(),
-
-    selectChat: (id: string | null) =>
-      set(() => ({ currentChatId: id }), false, "selectChat") && persist(),
-
-    addMessage: (chatroomId: string, message: ChatMessage) =>
-      set(
-        (state) => ({
-          ...state,
-          chatrooms: state.chatrooms.map((c) =>
-            c.id === chatroomId ? { ...c, messages: [...c.messages, message] } : c
-          ),
-        }),
-        false,
-        "addMessage"
-      ) && persist(),
-
-    appendOlderMessages: (chatroomId: string, older: ChatMessage[]) =>
-      set(
-        (state) => ({
-          ...state,
-          chatrooms: state.chatrooms.map((c) =>
-            c.id === chatroomId ? { ...c, messages: [...older, ...c.messages] } : c
-          ),
-        }),
-        false,
-        "appendOlderMessages"
-      ) && persist(),
-
-    logout: () =>
-      set(
-        () => ({
-          isAuthenticated: false,
-          phoneNumber: "",
-          chatrooms: [],
-          currentChatId: null,
-        }),
-        false,
-        "logout"
-      ) && localStorage.removeItem(STORAGE_KEY),
-  } as AuthState;
+    login: (phone) => {
+      set((s) => ({ ...s, isAuthenticated: true, phoneNumber: phone }));
+      persist();
+    },
+    logout: () => {
+      localStorage.removeItem(STORAGE);
+      set({ isAuthenticated: false, phoneNumber: "", chatrooms: [], currentChatId: null });
+    },
+    createChatroom: (title) => {
+      const id = Date.now().toString();
+      set((s) => ({ ...s, chatrooms: [{ id, title, createdAt: Date.now(), messages: [] }, ...s.chatrooms], currentChatId: id }));
+      persist();
+      return id;
+    },
+    deleteChatroom: (id) => {
+      set((s) => {
+        const chats = s.chatrooms.filter(c => c.id !== id);
+        const current = s.currentChatId === id ? (chats[0]?.id ?? null) : s.currentChatId;
+        const next = { ...s, chatrooms: chats, currentChatId: current };
+        localStorage.setItem(STORAGE, JSON.stringify({
+          isAuthenticated: next.isAuthenticated,
+          phoneNumber: next.phoneNumber,
+          chatrooms: next.chatrooms,
+          currentChatId: next.currentChatId
+        }));
+        return next;
+      });
+    },
+    selectChat: (id) => {
+      set(() => ({ currentChatId: id }));
+      persist();
+    },
+    addMessage: (chatId, msg) => {
+      set((s) => ({ ...s, chatrooms: s.chatrooms.map(c => c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c) }));
+      persist();
+    },
+    prependOlderMessages: (chatId, older) => {
+      set((s) => ({ ...s, chatrooms: s.chatrooms.map(c => c.id === chatId ? { ...c, messages: [...older, ...c.messages] } : c) }));
+      persist();
+    }
+  };
 });

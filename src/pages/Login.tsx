@@ -1,10 +1,18 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import  { useState } from "react";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import CountrySelect from "../components/CountrySelect";
 import { toast } from "react-toastify";
 import { useAuthStore } from "../store/useAuthStore";
+import { type Country } from "../types";
+
+// This data should ideally live in a shared file if used elsewhere.
+const countries: Country[] = [
+  { name: "India", code: "IN", dial_code: "+91" },
+  { name: "United States", code: "US", dial_code: "+1" },
+  { name: "United Kingdom", code: "GB", dial_code: "+44" },
+];
 
 const PhoneSchema = z.object({
   countryCode: z.string().min(1, "Select country code"),
@@ -37,15 +45,12 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
-    watch,
   } = useForm<PhoneForm>({
     resolver: zodResolver(PhoneSchema),
-    defaultValues: { countryCode: "", phone: "" },
+    defaultValues: { countryCode: countries[0].dial_code, phone: "" },
   });
-
-  const watchCountry = watch("countryCode");
-  const watchPhone = watch("phone");
 
   // OTP form
   const {
@@ -57,12 +62,9 @@ export default function LoginPage() {
     defaultValues: { otp: "" },
   });
 
-  useEffect(() => {
-    setPhoneFull((watchCountry && watchPhone) ? `${watchCountry}${watchPhone}` : "");
-  }, [watchCountry, watchPhone]);
-
   const onSendOtp = (data: PhoneForm) => {
     setSending(true);
+    setPhoneFull(`${data.countryCode}${data.phone}`);
     // simulate network delay
     setTimeout(() => {
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -71,7 +73,7 @@ export default function LoginPage() {
       setSending(false);
       toast.success(`OTP sent to ${data.countryCode}${data.phone} (simulated)`);
       // For dev convenience log the OTP — in real app never do this
-      // eslint-disable-next-line no-console
+      
       console.info("Simulated OTP:", otp);
     }, 1200);
   };
@@ -99,21 +101,16 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit(onSendOtp)} className="space-y-4">
           <div>
             <label className="block text-sm mb-1">Country Code</label>
-            <CountrySelect
-              value={watchCountry || ""}
-              onChange={(val) => {
-                // we cannot programmatically set react-hook-form value here easily;
-                // a simple approach: find input and set value via event — but cleaner is using setValue.
-                // For simplicity, use a hidden input to capture the value:
-                const ev = new Event("input", { bubbles: true });
-                (document.querySelector('input[name="countryCode"]') as HTMLInputElement).value = val;
-                (document.querySelector('input[name="countryCode"]') as HTMLInputElement).dispatchEvent(ev);
-              }}
-            />
-            {/* Hidden field to integrate with react-hook-form */}
-            <input
-              type="hidden"
-              {...register("countryCode")}
+            <Controller
+              name="countryCode"
+              control={control}
+              render={({ field }) => (
+                <CountrySelect
+                  countries={countries}
+                  value={field.value}
+                  onChange={field.onChange}
+                />
+              )}
             />
             {errors.countryCode && <p className="text-red-500 text-sm">{errors.countryCode.message}</p>}
           </div>
@@ -186,7 +183,7 @@ export default function LoginPage() {
                     setGeneratedOTP(otp);
                     setSending(false);
                     toast.info(`OTP resent to ${phoneFull} (simulated)`);
-                    // eslint-disable-next-line no-console
+                   
                     console.info("Resent simulated OTP:", otp);
                   }, 900);
                 }}
